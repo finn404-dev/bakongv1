@@ -1,0 +1,258 @@
+Build a production-ready **Bakong Payment Verification Proxy API** using Node.js + TypeScript.
+
+### Goal
+
+Create a centralized backend proxy for my website that receives payment-verification requests and securely communicates with the official Bakong API.
+
+I have multiple **authorized Bakong API accounts/tokens**. The system must manage them securely and independently while respecting the API's official rate limits.
+
+### Architecture
+
+```text
+My Website / Checkout
+        ↓
+Bakong Proxy API
+        ↓
+Request Queue
+        ↓
+Account Manager
+   ┌────┼────┐
+   ↓    ↓    ↓
+Account 1  Account 2 ... Account N
+   ↓    ↓    ↓
+Bakong Official API
+```
+
+### Requirements
+
+1. **Authentication**
+
+   * Protect proxy endpoints with an API key or JWT.
+   * Never expose Bakong tokens to the frontend.
+   * Store secrets in environment variables or encrypted secret storage.
+   * Never log access tokens.
+
+2. **Multiple Bakong accounts**
+
+   * Support configurable accounts:
+
+     * `accountId`
+     * `token`
+     * `enabled`
+     * `dailyLimit`
+     * `requestsUsed`
+     * `resetAt`
+   * Example:
+
+     ```env
+     BAKONG_ACCOUNT_1_TOKEN=...
+     BAKONG_ACCOUNT_2_TOKEN=...
+     ```
+   * Do not use accounts to circumvent Bakong restrictions. Each account must have authorization to use the API.
+
+3. **Rate limiting**
+
+   * Enforce the official Bakong API limit for every account.
+   * If an account reaches its limit, mark it temporarily unavailable.
+   * Never send requests above the permitted limit.
+   * Put excess requests into a queue.
+   * Automatically retry after the appropriate cooldown period.
+
+4. **Request queue**
+
+   * Use Redis + BullMQ.
+   * Support:
+
+     * retry
+     * exponential backoff
+     * timeout
+     * concurrency control
+     * dead-letter queue
+   * Prevent duplicate payment-check requests.
+
+5. **Payment verification endpoint**
+
+   ```http
+   POST /api/payment/check
+   ```
+
+   Request:
+
+   ```json
+   {
+     "md5": "payment-md5",
+     "amount": 10.00,
+     "currency": "USD",
+     "reference": "ORDER-12345"
+   }
+   ```
+
+   Response:
+
+   ```json
+   {
+     "success": true,
+     "status": "PAID",
+     "reference": "ORDER-12345",
+     "transactionId": "...",
+     "amount": 10.00
+   }
+   ```
+
+6. **Idempotency**
+
+   * Accept an `Idempotency-Key`.
+   * If the same payment is checked repeatedly, return the cached result instead of sending unnecessary API requests.
+   * Cache successful verification results.
+
+7. **Caching**
+
+   * Use Redis.
+   * Cache verified transaction results for a configurable period.
+   * Prevent multiple users from checking the same transaction simultaneously.
+
+8. **Account selection**
+
+   * Select an available authorized account using a fair scheduling strategy.
+   * Consider:
+
+     * remaining quota
+     * current queue size
+     * account health
+     * temporary cooldown
+   * Do NOT use account rotation to bypass API limits.
+
+9. **Daily usage tracking**
+
+   Create:
+
+   ```text
+   bakong_accounts
+   payment_checks
+   api_usage
+   failed_requests
+   ```
+
+   Track:
+
+   ```text
+   account_id
+   requests_today
+   daily_limit
+   remaining_requests
+   last_request_at
+   status
+   reset_at
+   ```
+
+10. **Admin dashboard**
+
+    Create an admin dashboard showing:
+
+    * Total requests today
+    * Successful payments
+    * Failed payments
+    * Requests remaining
+    * Account status
+    * Queue size
+    * API errors
+    * Average response time
+    * Rate-limit events
+
+11. **Security**
+
+    * Helmet
+    * CORS configuration
+    * Request validation with Zod
+    * API authentication
+    * Rate limiting for my own proxy
+    * No secrets in frontend
+    * No tokens in logs
+    * Input sanitization
+    * Audit logging
+
+12. **Error handling**
+
+    Handle:
+
+    ```text
+    400 → invalid request
+    401 → authentication failure
+    403 → authorization failure
+    404 → transaction not found
+    429 → Bakong rate limit
+    500 → internal error
+    502 → Bakong upstream error
+    503 → temporarily unavailable
+    ```
+
+    For `429`, respect the official retry/cooldown information instead of attempting to bypass it.
+
+13. **Tech stack**
+
+    Backend:
+
+    * Node.js
+    * TypeScript
+    * Fastify or Express
+    * Redis
+    * BullMQ
+    * PostgreSQL
+    * Prisma
+    * Zod
+    * Pino
+
+    Frontend:
+
+    * Next.js
+    * TypeScript
+    * Tailwind CSS
+    * Admin dashboard
+
+14. **Docker**
+
+    Provide:
+
+    ```text
+    docker-compose.yml
+    Dockerfile
+    .env.example
+    ```
+
+    Services:
+
+    ```text
+    api
+    postgres
+    redis
+    worker
+    ```
+
+15. **Project structure**
+
+    ```text
+    bakong-proxy/
+    ├── apps/
+    │   ├── api/
+    │   ├── worker/
+    │   └── admin/
+    ├── packages/
+    │   ├── database/
+    │   ├── bakong-client/
+    │   ├── queue/
+    │   └── config/
+    ├── prisma/
+    ├── docker-compose.yml
+    ├── .env.example
+    └── README.md
+    ```
+
+### Important
+
+Before implementing the Bakong client, verify the current official Bakong API documentation and use the correct authentication method, endpoints, request format, response format, and published rate limits.
+
+Do not invent undocumented endpoints.
+
+The final system should be reliable for a real payment website, prevent duplicate checks, respect Bakong's limits, securely manage multiple authorized accounts, and provide clear monitoring of quota and failures.
+
+Generate the complete project step-by-step, including database schema, API routes, worker, queue, Redis configuration, authentication, tests, Docker configuration, and README.

@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountStatus {
+  ACTIVE
+  COOLDOWN
+  EXHAUSTED
+  DISABLED
+  ERROR
+}
+
+enum PaymentStatus {
+  PAID
+  UNPAID
+  PENDING
+  FAILED
+  REFUNDED
+}
+
+enum TransactionType {
+  VERIFICATION
+  SETTLEMENT
+  REFUND
+}
+
+model BakongAccount {
+  id              String        @id @default(uuid())
+  name            String        @unique
+  accountId       String        @unique
+  token           String        @encrypted
+  enabled         Boolean       @default(true)
+  dailyLimit      Int           @default(1000)
+  requestsToday   Int           @default(0)
+  lastRequestAt   DateTime?
+  status          AccountStatus @default(ACTIVE)
+  resetAt         DateTime
+  rateLimitPerMin Int           @default(60)
+  requestsInMin   Int           @default(0)
+  lastMinReset    DateTime      @default(now())
+  totalRequests   BigInt        @default(0)
+  totalFailures   BigInt        @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  paymentChecks   PaymentCheck[]
+  apiUsageLogs    ApiUsageLog[]
+  failedRequests  FailedRequest[]
+
+  @@index([status])
+  @@index([enabled, status])
+}
+
+model PaymentCheck {
+  id              String        @id @default(uuid())
+  reference       String
+  md5             String
+  amount          Decimal       @db.Decimal(12, 2)
+  currency        String        @default("USD")
+  status          PaymentStatus @default(PENDING)
+  transactionId   String?
+  bakongAccountId String?
+  bakongAccount   BakongAccount? @relation(fields: [bakongAccountId], references: [id])
+  requestHash     String        @unique
+  idempotencyKey  String?
+  cachedResult    Json?
+  cacheExpiresAt  DateTime?
+  responseTime    Int?
+  errorMessage    String?
+  metadata        Json?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  checkedAt       DateTime?
+
+  @@index([reference])
+  @@index([md5])
+  @@index([requestHash])
+  @@index([idempotencyKey])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ApiUsageLog {
+  id              String   @id @default(uuid())
+  bakongAccountId String
+  bakongAccount   BakongAccount @relation(fields: [bakongAccountId], references: [id])
+  endpoint        String
+  method          String
+  statusCode      Int
+  responseTime    Int
+  timestamp       DateTime @default(now())
+  requestId       String?
+
+  @@index([bakongAccountId])
+  @@index([timestamp])
+  @@index([statusCode])
+}
+
+model FailedRequest {
+  id              String   @id @default(uuid())
+  bakongAccountId String?
+  bakongAccount   BakongAccount? @relation(fields: [bakongAccountId], references: [id])
+  endpoint        String
+  method          String
+  errorCode       String
+  errorMessage    String
+  requestBody     Json?
+  responseBody    Json?
+  retryCount      Int      @default(0)
+  willRetryAt     DateTime?
+  isResolved      Boolean  @default(false)
+  resolvedAt      DateTime?
+  createdAt       DateTime @default(now())
+
+  @@index([bakongAccountId])
+  @@index([isResolved])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  action    String
+  entity    String?
+  entityId  String?
+  userId    String?
+  ipAddress String?
+  userAgent String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([action])
+  @@index([entity])
+  @@index([createdAt])
+}
+
+model RateLimitEvent {
+  id              String   @id @default(uuid())
+  bakongAccountId String?
+  eventType       String
+  limitType       String
+  currentValue    Int
+  maxValue        Int
+  resetAt         DateTime?
+  metadata        Json?
+  createdAt       DateTime @default(now())
+
+  @@index([bakongAccountId])
+  @@index([eventType])
+  @@index([createdAt])
+}

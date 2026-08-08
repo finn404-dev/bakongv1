@@ -1,0 +1,116 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: bakong-postgres
+    environment:
+      POSTGRES_USER: bakong
+      POSTGRES_PASSWORD: bakong_password_change_me
+      POSTGRES_DB: bakong_proxy
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bakong"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: bakong-redis
+    command: redis-server --requirepass redis_password_change_me
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "--pass", "redis_password_change_me", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    container_name: bakong-api
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://bakong:bakong_password_change_me@postgres:5432/bakong_proxy
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: redis_password_change_me
+      API_KEY: ${API_KEY:-change_this_api_key_minimum_16_chars}
+      JWT_SECRET: ${JWT_SECRET:-change_this_jwt_secret_minimum_32_characters_long}
+      BAKONG_API_BASE_URL: https://api-bakong.nbc.org.kh
+      LOG_LEVEL: info
+      # Bakong Accounts (add more as needed)
+      BAKONG_ACCOUNT_1_NAME: Account 1
+      BAKONG_ACCOUNT_1_ID: account_1_id
+      BAKONG_ACCOUNT_1_TOKEN: ${BAKONG_ACCOUNT_1_TOKEN:-}
+      BAKONG_ACCOUNT_1_DAILY_LIMIT: 1000
+      BAKONG_ACCOUNT_1_RATE_LIMIT: 60
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: worker
+    container_name: bakong-worker
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://bakong:bakong_password_change_me@postgres:5432/bakong_proxy
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: redis_password_change_me
+      QUEUE_CONCURRENCY: 10
+      QUEUE_RETRIES: 3
+      QUEUE_BACKOFF_MS: 5000
+      BAKONG_API_BASE_URL: https://api-bakong.nbc.org.kh
+      BAKONG_API_TIMEOUT_MS: 30000
+      LOG_LEVEL: info
+      # Same accounts as API
+      BAKONG_ACCOUNT_1_NAME: Account 1
+      BAKONG_ACCOUNT_1_ID: account_1_id
+      BAKONG_ACCOUNT_1_TOKEN: ${BAKONG_ACCOUNT_1_TOKEN:-}
+      BAKONG_ACCOUNT_1_DAILY_LIMIT: 1000
+      BAKONG_ACCOUNT_1_RATE_LIMIT: 60
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  admin:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: admin
+    container_name: bakong-admin
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: http://localhost:3000
+      NEXT_PUBLIC_API_KEY: ${API_KEY:-change_this_api_key_minimum_16_chars}
+    depends_on:
+      - api
+    ports:
+      - "3001:3001"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:

@@ -1,0 +1,58 @@
+```
+# Dependencies
+node_modules/
+
+# Environment variables
+.env.local
+.env
+
+# Build outputs
+dist/
+build/
+.next/
+.nuxt/
+out/
+
+# TypeScript/JavaScript specific
+*.tsbuildinfo
+*.js.map
+*.ts.map
+
+# Package manager
+package-lock.json
+yarn.lock
+
+# IDE
+.vscode/
+.idea/
+
+# OS generated
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.temp
+
+# Coverage
+coverage/
+.nyc_output/
+
+# Docker
+.docker/
+
+# Prisma
+prisma/migrations/
+
+# Processed images (if any get processed/generated)
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.svg
+*.ico
+
+```
